@@ -39,6 +39,14 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - run: make test-changelog
 
+  # A failure here means actions.lock is stale: run `gh actions-lock` and commit
+  # it.
+  actions-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
   tidy:
     runs-on: ubuntu-latest
     steps:
@@ -75,7 +83,7 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test -v -coverpkg=./... -coverprofile=coverage.txt ./...
-      - uses: codecov/codecov-action@v7
+      - uses: codecov/codecov-action@v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.txt
