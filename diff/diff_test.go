@@ -23,8 +23,9 @@ import (
 // diffTestCase is one fixture in testdata. init is run on an empty database
 // to give the current schema, and desired is loaded as the schema files.
 // Either plan, the expected plan, or error, a part of the expected error, is
-// given. A plan is applied, and must leave nothing to do, unless apply_error
-// gives a part of the error the apply is expected to fail with.
+// given. A plan is applied, and must pass PRAGMA integrity_check and leave
+// nothing to do, unless apply_error gives a part of the error the apply is
+// expected to fail with.
 type diffTestCase struct {
 	Init       string `yaml:"init"`
 	Desired    string `yaml:"desired"`
@@ -68,6 +69,10 @@ func TestDiff(t *testing.T) {
 				require.NoError(t, err, s)
 			}
 			require.Empty(t, tc.ApplyError, "the apply did not fail")
+			// An index that no longer matches the rows shows up here.
+			var integrity string
+			require.NoError(t, conn.QueryRow("PRAGMA integrity_check").Scan(&integrity))
+			assert.Equal(t, "ok", integrity)
 			applied, err := catalog.Read(ctx, conn)
 			require.NoError(t, err)
 			again, err := diff.Diff(applied, want)
