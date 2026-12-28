@@ -76,6 +76,10 @@ jobs:
           - macos-latest
           - windows-latest
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      # For the upload to Codecov, which authenticates with OIDC.
+      id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
@@ -85,7 +89,7 @@ jobs:
       - run: go test -v -coverpkg=./... -coverprofile=coverage.txt ./...
       - uses: codecov/codecov-action@v7.2.0
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: true
           files: coverage.txt
           flags: ${{ matrix.os }}
 
