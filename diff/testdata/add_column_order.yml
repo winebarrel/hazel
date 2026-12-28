@@ -1,0 +1,29 @@
+init: |
+  CREATE TABLE items (id INTEGER PRIMARY KEY);
+# ADD COLUMN fails when a generated column, a CHECK or a backfill reads a
+# column that is not there yet, so the columns they read are added first. The
+# rest keep their order.
+desired: |
+  CREATE TABLE items (
+    id INTEGER PRIMARY KEY,
+    note TEXT,
+    total INTEGER AS (net + tax),
+    net INTEGER AS (price * 2),
+    lo INTEGER CHECK (lo < hi),
+    -- hazel:backfill price + 1
+    cost INTEGER,
+    price INTEGER,
+    tax INTEGER,
+    hi INTEGER
+  );
+plan: |
+  ALTER TABLE items ADD COLUMN note TEXT;
+  ALTER TABLE items ADD COLUMN price INTEGER;
+  ALTER TABLE items ADD COLUMN net INTEGER AS (price * 2);
+  ALTER TABLE items ADD COLUMN tax INTEGER;
+  ALTER TABLE items ADD COLUMN total INTEGER AS (net + tax);
+  ALTER TABLE items ADD COLUMN hi INTEGER;
+  ALTER TABLE items ADD COLUMN lo INTEGER CHECK (lo < hi);
+  ALTER TABLE items ADD COLUMN cost INTEGER;
+  -- backfill: cost
+  UPDATE items SET cost = (price + 1);

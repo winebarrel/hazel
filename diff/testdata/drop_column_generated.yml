@@ -1,0 +1,27 @@
+init: |
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    first TEXT,
+    last TEXT,
+    old TEXT,
+    full_name TEXT AS (first || ' ' || last),
+    label TEXT AS (upper(full_name)) STORED
+  );
+# DROP COLUMN fails while a generated column reads the column, so the columns
+# that read others are dropped before them. The rest keep their order.
+desired: |
+  CREATE TABLE users (id INTEGER PRIMARY KEY);
+plan: |
+  -- WARNING: the following will be dropped and their data will be lost:
+  --   column users.label
+  --   column users.full_name
+  --   column users.first
+  --   column users.last
+  --   column users.old
+  --
+  -- drop: removed from schema
+  ALTER TABLE users DROP COLUMN label;
+  ALTER TABLE users DROP COLUMN full_name;
+  ALTER TABLE users DROP COLUMN "first";
+  ALTER TABLE users DROP COLUMN "last";
+  ALTER TABLE users DROP COLUMN old;

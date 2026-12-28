@@ -2,6 +2,14 @@
 
 # Changelog
 
+## [Unreleased]
+
+* Dropping a column with an unnamed `REFERENCES` or `CHECK` in its definition no longer rebuilds the table, unless the `CHECK` reads another column that is dropped too. `DROP COLUMN` drops the constraints written in the definition of the column.
+
+* Dropping a generated column together with a column it reads no longer fails. The generated column is dropped first.
+
+* Adding a column whose generated expression, `CHECK` or `-- hazel:backfill` reads another new column written after it no longer fails. The column it reads is added first.
+
 ## [1.4.0] - 2026-11-15
 
 * **BREAKING**: `--allow-table-rebuild` is renamed to `--allow-rebuild`, `HAZEL_ALLOW_TABLE_REBUILD` to `HAZEL_ALLOW_REBUILD`, and `allow-table-rebuild` in the configuration file to `allow-rebuild`. The old names are no longer accepted.
