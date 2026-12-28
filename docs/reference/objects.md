@@ -38,11 +38,11 @@ SQLite's `ALTER TABLE` can rename a table or a column, add or drop a column, add
 | Change the expression of a generated column, or turn a column into one or back | Rebuild |
 | Turn `STRICT`, `WITHOUT ROWID` or `AUTOINCREMENT` on or off | Rebuild |
 | Add a column with `PRIMARY KEY` or `UNIQUE`, a `STORED` generated column, or a column whose `DEFAULT` is not a constant | Rebuild |
-| Drop a column that is in the `PRIMARY KEY` or a `UNIQUE` constraint, or that an unnamed constraint or a remaining generated column refers to | Rebuild |
+| Drop a column that is in the `PRIMARY KEY` or a `UNIQUE` constraint, or that an unnamed table constraint, an unnamed constraint of another column or a remaining generated column refers to | Rebuild |
 
 `SET NOT NULL` and `ADD CHECK` check the existing rows, and fail when one breaks the constraint. Adding a `NOT NULL` column without a non-NULL `DEFAULT` fails when the table has rows. A [`-- hazel:backfill`](directives.md#backfill) on the column fills those rows first, with an `UPDATE`.
 
-A table that needs a rebuild gets no `ALTER TABLE`: the new table is created from the schema file, so it takes every change at once. Name constraints that may have to be dropped later: a named one can be dropped with `ALTER TABLE`, an unnamed one only by a rebuild.
+A table that needs a rebuild gets no `ALTER TABLE`: the new table is created from the schema file, so it takes every change at once. Name constraints that may have to be dropped later: a named one can be dropped with `ALTER TABLE`, an unnamed one only by a rebuild. A constraint written in the definition of a column is dropped with the column.
 
 ## Rebuilding a table
 

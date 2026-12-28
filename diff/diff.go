@@ -169,6 +169,12 @@ func (d *differ) alterTable(cur, des *model.Table) {
 			added = append(added, key)
 		}
 	}
+	var dropped []string
+	for key := range cur.Columns.Keys() {
+		if !des.Columns.Has(key) {
+			dropped = append(dropped, key)
+		}
+	}
 	// ADD COLUMN copies the column definition, so the CHECK and REFERENCES
 	// constraints written in the definition of a column being added come
 	// with it and are left out of the comparison. Table constraints on the
@@ -178,6 +184,18 @@ func (d *differ) alterTable(cur, des *model.Table) {
 	}
 	desFKs := slices.DeleteFunc(slices.Clone(des.ForeignKeys), func(fk *model.ForeignKey) bool { return inAdded(fk.Column) })
 	desChecks := slices.DeleteFunc(slices.Clone(des.Checks), func(c *model.Check) bool { return inAdded(c.Column) })
+	// In the same way, DROP COLUMN drops the constraints written in the
+	// definition of the column. A CHECK that reads another dropped column is
+	// still compared: it has to go before that column does.
+	inDropped := func(column string) bool {
+		return column != "" && slices.Contains(dropped, model.Key(column))
+	}
+	curFKs := slices.DeleteFunc(slices.Clone(cur.ForeignKeys), func(fk *model.ForeignKey) bool { return inDropped(fk.Column) })
+	curChecks := slices.DeleteFunc(slices.Clone(cur.Checks), func(c *model.Check) bool {
+		return inDropped(c.Column) && !slices.ContainsFunc(dropped, func(key string) bool {
+			return key != model.Key(c.Column) && readsColumn(c.Expr, key)
+		})
+	})
 
 	// needs lists the changes that ALTER TABLE cannot make, and changes all
 	// the changes, for the comment of a rebuild.
@@ -204,10 +222,10 @@ func (d *differ) alterTable(cur, des *model.Table) {
 	// A named FOREIGN KEY or CHECK that is gone is dropped with DROP
 	// CONSTRAINT, and a new CHECK is added with ADD CHECK. An unnamed one
 	// cannot be dropped that way, and a FOREIGN KEY cannot be added.
-	dropFKs, addFKs := unmatched(cur.ForeignKeys, desFKs, foreignKeyEqual)
+	dropFKs, addFKs := unmatched(curFKs, desFKs, foreignKeyEqual)
 	// CHECK constraints are compared by their expressions, not their names,
 	// and a CHECK of a column equals the same CHECK of the table.
-	dropChecks, addChecks := unmatched(cur.Checks, desChecks, func(a, b *model.Check) bool {
+	dropChecks, addChecks := unmatched(curChecks, desChecks, func(a, b *model.Check) bool {
 		return d.ex.sameExpr(a.Expr, b.Expr, des.Name)
 	})
 	switch {
@@ -223,14 +241,12 @@ func (d *differ) alterTable(cur, des *model.Table) {
 		changes = append(changes, "CHECK constraint")
 	}
 
-	var dropColumns []string
 	// notNull holds the statements that change NOT NULL, with the backfill
 	// that comes before a SET NOT NULL.
 	var notNull []item
 	for key, c := range cur.Columns.All() {
 		dc, ok := des.Columns.GetOk(key)
 		if !ok {
-			dropColumns = append(dropColumns, c.Name)
 			changes = append(changes, "drops column "+c.Name)
 			continue
 		}
@@ -270,7 +286,8 @@ func (d *differ) alterTable(cur, des *model.Table) {
 	}
 
 	// A CHECK or a FOREIGN KEY that uses a column must be dropped before the
-	// column, and a new CHECK may use a new column.
+	// column, and a new CHECK may use a new column. A generated column must be
+	// dropped before the columns it reads.
 	alter := "ALTER TABLE " + q(cur.Name) + " "
 	for _, fk := range dropFKs {
 		d.b.add(alterTables, removed, alter+"DROP CONSTRAINT "+q(fk.Name))
@@ -278,7 +295,11 @@ func (d *differ) alterTable(cur, des *model.Table) {
 	for _, c := range dropChecks {
 		d.b.add(alterTables, removed, alter+"DROP CONSTRAINT "+q(c.Name))
 	}
-	for _, name := range dropColumns {
+	dropped = inOrder(dropped, func(key, other string) bool {
+		return readsColumn(cur.Columns.Get(other).GeneratedExpr, key)
+	})
+	for _, key := range dropped {
+		name := cur.Columns.Get(key).Name
 		d.b.add(alterTables, removed, alter+"DROP COLUMN "+q(name))
 		d.b.dataLoss = append(d.b.dataLoss, "column "+cur.Name+"."+name)
 		d.rechecks = true
@@ -286,6 +307,15 @@ func (d *differ) alterTable(cur, des *model.Table) {
 	}
 	if len(added) > 0 {
 		defs := columnDefinitions(des.SQL)
+		// A column is added after the new columns that its definition or its
+		// backfill reads.
+		added = inOrder(added, func(key, other string) bool {
+			c := des.Columns.Get(key)
+			return readsColumn(c.GeneratedExpr, other) || readsColumn(c.Backfill, other) ||
+				slices.ContainsFunc(des.Checks, func(ch *model.Check) bool {
+					return model.Key(ch.Column) == key && readsColumn(ch.Expr, other)
+				})
+		})
 		for _, key := range added {
 			c := des.Columns.Get(key)
 			if c.Backfill == "" {
@@ -313,6 +343,39 @@ func (d *differ) alterTable(cur, des *model.Table) {
 		}
 		d.b.add(alterTables, "", alter+"ADD "+constraint+"CHECK ("+c.Expr+")")
 	}
+}
+
+// inOrder returns keys with each one after the others that it must follow, as
+// after(key, other) reports, and otherwise in the order given. Keys that must
+// follow each other have no right order, and the ALTER TABLE fails.
+func inOrder(keys []string, after func(key, other string) bool) []string {
+	var ordered []string
+	seen := map[string]bool{}
+	var visit func(key string)
+	visit = func(key string) {
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		for _, other := range keys {
+			if after(key, other) {
+				visit(other)
+			}
+		}
+		ordered = append(ordered, key)
+	}
+	for _, key := range keys {
+		visit(key)
+	}
+	return ordered
+}
+
+// readsColumn reports whether expr has the name of the column with the key.
+// A function of the same name counts too.
+func readsColumn(expr, key string) bool {
+	return slices.ContainsFunc(statement(expr).Significant(), func(t parser.Token) bool {
+		return t.Kind != parser.String && model.Key(t.Name()) == key
+	})
 }
 
 // columnChanges lists what differs between two columns of table that ALTER

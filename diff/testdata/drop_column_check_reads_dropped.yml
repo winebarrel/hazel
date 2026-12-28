@@ -1,0 +1,21 @@
+init: |
+  CREATE TABLE t (
+    id INTEGER PRIMARY KEY,
+    lo INTEGER CHECK (lo < hi),
+    hi INTEGER CHECK (hi > lo)
+  );
+# Each CHECK reads the other column, so neither column can be dropped first.
+desired: |
+  CREATE TABLE t (id INTEGER PRIMARY KEY);
+plan: |
+  -- WARNING: the following will be dropped and their data will be lost:
+  --   column t.lo
+  --   column t.hi
+  --
+  -- table rebuild: t (CHECK constraint; drops column lo; drops column hi)
+  CREATE TABLE new_t (
+      id INTEGER PRIMARY KEY
+  );
+  INSERT INTO new_t (id) SELECT id FROM t;
+  DROP TABLE t;
+  ALTER TABLE new_t RENAME TO t;
