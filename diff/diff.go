@@ -250,7 +250,7 @@ func (d *differ) alterTable(cur, des *model.Table) {
 			changes = append(changes, "drops column "+c.Name)
 			continue
 		}
-		for _, what := range d.columnChanges(c, dc, cur, des) {
+		for _, what := range d.columnChanges(c, dc, des.Name) {
 			need(what + " of " + dc.Name)
 		}
 		if c.NotNull != dc.NotNull {
@@ -378,23 +378,10 @@ func readsColumn(expr, key string) bool {
 	})
 }
 
-// stringBecomesColumn reports whether expr, of the current schema, has a name
-// in double quotes that is a column of des and not of cur. SQLite takes it for
-// a string until the column is added and for the column from then on, so the
-// same text changes its meaning, and what an index or a STORED column holds
-// becomes wrong. The bytecode does not show it: both sides are compiled
-// against the desired table.
-func stringBecomesColumn(expr string, cur, des *model.Table) bool {
-	return slices.ContainsFunc(statement(expr).Significant(), func(t parser.Token) bool {
-		key := model.Key(t.Name())
-		return t.Kind == parser.QuotedIdent && des.Columns.Has(key) && !cur.Columns.Has(key)
-	})
-}
-
 // columnChanges lists what differs between two columns of table that ALTER
 // TABLE cannot change. NOT NULL is not among them: ALTER COLUMN changes it.
 // The DEFAULT and the generated expression are compared by their bytecode.
-func (d *differ) columnChanges(a, b *model.Column, cur, des *model.Table) []string {
+func (d *differ) columnChanges(a, b *model.Column, table string) []string {
 	var changes []string
 	if !sqlEqual(a.Type, b.Type) {
 		changes = append(changes, "type")
@@ -405,7 +392,7 @@ func (d *differ) columnChanges(a, b *model.Column, cur, des *model.Table) []stri
 	if !parser.EqualFold(collation(a), collation(b)) {
 		changes = append(changes, "COLLATE")
 	}
-	if a.Generated != b.Generated || a.Generated != model.NotGenerated && (!d.ex.sameExpr(a.GeneratedExpr, b.GeneratedExpr, des.Name) || stringBecomesColumn(a.GeneratedExpr, cur, des)) {
+	if a.Generated != b.Generated || a.Generated != model.NotGenerated && !d.ex.sameExpr(a.GeneratedExpr, b.GeneratedExpr, table) {
 		changes = append(changes, "generated expression")
 	}
 	return changes
@@ -519,7 +506,7 @@ func (d *differ) indexes() {
 			if d.des.Tables.Has(model.Key(cur.Table)) {
 				d.b.add(dropIndexes, removed, "DROP INDEX "+q(cur.Name))
 			}
-		case !d.ex.sameIndex(cur, des) || d.indexStringBecomesColumn(cur):
+		case !d.ex.sameIndex(cur, des):
 			d.b.add(dropIndexes, definitionChanged, "DROP INDEX "+q(cur.Name))
 			d.b.add(createIndexes, "", des.SQL)
 		}
@@ -532,17 +519,6 @@ func (d *differ) indexes() {
 			d.b.add(createIndexes, "", des.SQL)
 		}
 	}
-}
-
-// indexStringBecomesColumn reports whether stringBecomesColumn holds for an
-// expression or the WHERE of an index whose table is in both schemas.
-func (d *differ) indexStringBecomesColumn(x *model.Index) bool {
-	key := model.Key(x.Table)
-	cur, des := d.cur.Tables.Get(key), d.des.Tables.Get(key)
-	def := parser.ParseCreateIndex(statement(x.SQL))
-	return slices.ContainsFunc(append(def.Exprs, def.Where), func(expr string) bool {
-		return stringBecomesColumn(expr, cur, des)
-	})
 }
 
 func (d *differ) views() {

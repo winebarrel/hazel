@@ -85,8 +85,6 @@ Objects are matched by name. Names are compared with ASCII letters folded, as SQ
 
 An expression that does not compile, such as a `DEFAULT` written as a bare word (`DEFAULT active`), is compared by tokens. Expressions are not normalized beyond that: `DEFAULT active` and `DEFAULT 'active'` mean the same to SQLite, but changing one to the other is a change, and rebuilds the table once.
 
-SQLite takes a name in double quotes for a string when the table has no such column. When a column of that name is added, an index expression, the `WHERE` of a partial index or a generated column that has the name changes its meaning without changing its text, and counts as changed.
-
 ## Virtual tables
 
 A virtual table is created and dropped like a table. SQLite cannot alter one, so a change to its definition drops it and creates it again, and its data is lost; the table is listed in the `-- WARNING:` of the plan. Its arguments are compared as tokens, not parsed.

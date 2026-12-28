@@ -4,8 +4,6 @@
 
 ## [Unreleased]
 
-* Adding a column whose name an index expression, the `WHERE` of a partial index or a generated column has in double quotes, as in `WHERE status = "active"`, no longer leaves the index or the stored values wrong. SQLite takes such a name for a string until the column is added, so the index is dropped and created again, and a table with such a generated column is rebuilt.
-
 * Dropping a column with an unnamed `REFERENCES` or `CHECK` in its definition no longer rebuilds the table, unless the `CHECK` reads another column that is dropped too. `DROP COLUMN` drops the constraints written in the definition of the column.
 
 * Dropping a generated column together with a column it reads no longer fails. The generated column is dropped first.
