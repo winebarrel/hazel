@@ -2,7 +2,7 @@
 
 # Changelog
 
-## [Unreleased]
+## [1.4.1] - 2026-12-28
 
 * Dropping a column with an unnamed `REFERENCES` or `CHECK` in its definition no longer rebuilds the table, unless the `CHECK` reads another column that is dropped too. `DROP COLUMN` drops the constraints written in the definition of the column.
 
@@ -52,7 +52,8 @@
 
 * The `hazel` command, with `plan` and `diff`. `plan DB SCHEMA_FILE...` prints the DDL that takes a database to the schema files, and `diff OLD_SCHEMA_FILE NEW_SCHEMA_FILE` the DDL that takes one schema file to another. A plan that rebuilds a table fails with exit status 3 unless `--allow-table-rebuild` is given, `--check` exits with status 2 when there are changes, and `-I` / `-E` select the tables, views and virtual tables by name. Options can also come from environment variables (`HAZEL_*`) and from a YAML file given with `-C`.
 
-[unreleased]: https://github.com/winebarrel/hazel/compare/v1.4.0...HEAD
+[unreleased]: https://github.com/winebarrel/hazel/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/winebarrel/hazel/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/winebarrel/hazel/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/winebarrel/hazel/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/winebarrel/hazel/compare/v1.1.0...v1.2.0
